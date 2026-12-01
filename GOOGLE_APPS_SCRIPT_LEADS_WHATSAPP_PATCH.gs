@@ -61,7 +61,7 @@ function whatsappText_(value, maxLength, fallback) {
   s = s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim();
   if (s.length > maxLength) s = s.slice(0, maxLength);
   if (!s && fallback !== undefined) s = fallback;
-  if (/^[=+@]/.test(s) || /^-[=+@\-]/.test(s)) s = "'" + s;
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
   return s;
 }
 
