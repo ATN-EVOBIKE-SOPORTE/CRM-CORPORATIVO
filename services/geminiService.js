@@ -75,7 +75,7 @@ export async function generateClientFollowUp(lead) {
     '- IDENTIDAD DEL PROSPECTO: el nombre exacto del prospecto es el campo name. Debes usarlo tal cual al saludar; jamás inventes, sustituyas ni deduzcas otro nombre. Si name está vacío, no uses nombre (aunque actualmente es obligatorio).',
     '- IDENTIDAD DEL REMITENTE: el remitente autorizado es senderName. Si contiene un nombre, escribe exactamente "soy [senderName] de EVOBIKE México". No uses ningún otro nombre ni inventes uno.',
     '- Si senderName está vacío, usa exactamente "soy parte del equipo de EVOBIKE México". No inventes nombres de vendedores.',
-    '- Usa únicamente la ciudad, empresa y demás datos que aparezcan en los campos recibidos. No confundas ciudad con empresa.'
+    '- Usa únicamente la ciudad, empresa y demás datos que aparezcan en los campos recibidos. No confundas ciudad con empresa.',
     '- urgencyLevel: BAJA, MEDIA o ALTA según etapa, nota y días inactivo.'
   ].join('\n');
 
