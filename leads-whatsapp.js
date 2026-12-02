@@ -40,7 +40,10 @@ async function generateIntro(lead,button){
  try{
   var endpoint=window.EVOBIKE_AI_ENDPOINT||"https://crm-corporativo.onrender.com/api/clients/ai-follow-up";
   var instruction="Canal WhatsApp. Redacta únicamente un mensaje inicial breve de presentación comercial para EVOBIKE México, en español mexicano, profesional, cercano y natural. Personaliza con nombre, ciudad, procedencia y mensaje inicial si existen. No inventes precios, promociones ni características. Incluye una pregunta sencilla al final. No uses formato de correo, asunto ni firma larga.";
-  var payload={name:String(lead.Nombre||""),company:String(lead.Ciudad||""),funnelStage:String(lead.ESTATUS||"Nuevo"),lastNote:instruction+" Prospecto: país "+String(lead.País||"México")+". Origen "+String(lead.Procedencia||"WhatsApp")+". Mensaje inicial: "+String(lead["Mensaje inicial"]||"No proporcionado")+".",daysInactive:0};
+  var assigned=String(lead["ASIGNADO A"]||"").trim();
+  var sellerNames={DYLAN:"Dylan",YOANA:"Yoana",CINDY:"Cindy",ERET:"Eret",NADIA:"Nadia"};
+  var senderName=sellerNames[assigned.toUpperCase()]||"";
+  var payload={name:String(lead.Nombre||"").trim(),senderName:senderName,company:"",funnelStage:String(lead.ESTATUS||"Nuevo"),lastNote:instruction+" Ciudad/Estado del prospecto: "+String(lead.Ciudad||"No proporcionada")+". País: "+String(lead.País||"México")+". Origen: "+String(lead.Procedencia||"WhatsApp")+". Mensaje inicial: "+String(lead["Mensaje inicial"]||"No proporcionado")+".",daysInactive:0};
   var response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   var data=await response.json();if(!response.ok)throw Error(data.error||"El servicio de IA no pudo generar el mensaje.");
   var draft=String(data.suggestedEmailDraft||data.nextAction||"").trim();if(!draft)throw Error("La IA no devolvió un borrador.");
