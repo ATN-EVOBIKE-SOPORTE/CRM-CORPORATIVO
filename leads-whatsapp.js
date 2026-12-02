@@ -40,13 +40,18 @@ async function generateIntro(lead,button){
  try{
   var endpoint=window.EVOBIKE_AI_ENDPOINT||"https://crm-corporativo.onrender.com/api/clients/ai-follow-up";
   var instruction="Canal WhatsApp. Redacta únicamente un mensaje inicial breve de presentación comercial para EVOBIKE México, en español mexicano, profesional, cercano y natural. Personaliza con nombre, ciudad, procedencia y mensaje inicial si existen. No inventes precios, promociones ni características. Incluye una pregunta sencilla al final. No uses formato de correo, asunto ni firma larga.";
-  var assigned=String(lead["ASIGNADO A"]||"").trim();
+  var loggedUser=String(window.vendor||"").trim();
   var sellerNames={DYLAN:"Dylan",YOANA:"Yoana",CINDY:"Cindy",ERET:"Eret",NADIA:"Nadia"};
-  var senderName=sellerNames[assigned.toUpperCase()]||"";
+  var senderName=sellerNames[loggedUser.toUpperCase()]||"";
   var payload={name:String(lead.Nombre||"").trim(),senderName:senderName,company:"",funnelStage:String(lead.ESTATUS||"Nuevo"),lastNote:instruction+" Ciudad/Estado del prospecto: "+String(lead.Ciudad||"No proporcionada")+". País: "+String(lead.País||"México")+". Origen: "+String(lead.Procedencia||"WhatsApp")+". Mensaje inicial: "+String(lead["Mensaje inicial"]||"No proporcionado")+".",daysInactive:0};
   var response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   var data=await response.json();if(!response.ok)throw Error(data.error||"El servicio de IA no pudo generar el mensaje.");
-  var draft=String(data.suggestedEmailDraft||data.nextAction||"").trim();if(!draft)throw Error("La IA no devolvió un borrador.");
+  var city=String(lead.Ciudad||"").trim();
+  var intro="Hola "+String(lead.Nombre||"").trim()+", soy "+(senderName||"parte del equipo")+" de EVOBIKE México.";
+  var context=String(lead["Mensaje inicial"]||"").trim();
+  var body=context?"Vi tu mensaje sobre: "+context+". Me gustaría conocer un poco más para orientarte mejor.":"Me gustaría conocer un poco más sobre lo que buscas en movilidad eléctrica para orientarte mejor.";
+  if(city)body+=" Estamos en contacto contigo desde "+city+".";
+  var draft=intro+" "+body+" ¿Te parece si conversamos?";
   $("wa-ai-draft").value=draft;$("wa-ai-msg").textContent="Borrador generado. Revísalo antes de enviarlo.";
  }catch(e){$("wa-ai-draft").value="";$("wa-ai-msg").textContent="No se pudo generar: "+e.message;}
  finally{button.disabled=false;button.textContent=original;}
