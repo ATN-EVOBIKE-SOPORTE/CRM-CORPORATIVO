@@ -1,26 +1,7 @@
-import { GoogleGenAI } from '@google/genai';
+const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
-const MODEL = 'gemini-3.6-flash';
-
-const responseSchema = {
-  type: 'object',
-  properties: {
-    summary: { type: 'string', description: 'Resumen ejecutivo breve del estado comercial del cliente.' },
-    nextAction: { type: 'string', description: 'Una única acción concreta y priorizada para el vendedor.' },
-    suggestedEmailDraft: { type: 'string', description: 'Correo personalizado en español, listo para enviar.' },
-    urgencyLevel: { type: 'string', enum: ['BAJA', 'MEDIA', 'ALTA'], description: 'Urgencia comercial basada en etapa, nota y días inactivo.' }
-  },
-  required: ['summary', 'nextAction', 'suggestedEmailDraft', 'urgencyLevel'],
-  additionalProperties: false
-};
-
-let client;
-
-function getClient() {
-  if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY no está configurada en el servidor.');
-  if (!client) client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  return client;
-}
+const urgencyLevels = new Set(['BAJA', 'MEDIA', 'ALTA']);
 
 function cleanText(value, field, maxLength = 2000) {
   if (value === undefined || value === null) return '';
@@ -45,28 +26,8 @@ function normalizeLead(lead) {
   };
 }
 
-function validateResult(result) {
-  const urgencyLevels = new Set(['BAJA', 'MEDIA', 'ALTA']);
-  if (!result || typeof result !== 'object' || !urgencyLevels.has(result.urgencyLevel)) {
-    throw new Error('Gemini devolvió una respuesta con formato no válido.');
-  }
-  for (const key of ['summary', 'nextAction', 'suggestedEmailDraft']) {
-    if (typeof result[key] !== 'string' || !result[key].trim()) {
-      throw new Error('Gemini devolvió una respuesta incompleta.');
-    }
-  }
-  return {
-    summary: result.summary.trim(),
-    nextAction: result.nextAction.trim(),
-    suggestedEmailDraft: result.suggestedEmailDraft.trim(),
-    urgencyLevel: result.urgencyLevel
-  };
-}
 function parseJsonResponse(text) {
-  const fence = String.fromCharCode(96).repeat(3);
-  let normalized = String(text).trim();
-  if (normalized.startsWith(fence)) normalized = normalized.slice(fence.length).replace(/^json\s*/i, '').trim();
-  if (normalized.endsWith(fence)) normalized = normalized.slice(0, -fence.length).trim();
+  const normalized = String(text || '').trim();
   try {
     return JSON.parse(normalized);
   } catch (firstError) {
@@ -77,36 +38,80 @@ function parseJsonResponse(text) {
   }
 }
 
+function validateResult(result) {
+  if (!result || typeof result !== 'object' || !urgencyLevels.has(result.urgencyLevel)) {
+    throw new Error('El modelo devolvió una respuesta con formato no válido.');
+  }
+  for (const key of ['summary', 'nextAction', 'suggestedEmailDraft']) {
+    if (typeof result[key] !== 'string' || !result[key].trim()) {
+      throw new Error('El modelo devolvió una respuesta incompleta.');
+    }
+  }
+  return {
+    summary: result.summary.trim(),
+    nextAction: result.nextAction.trim(),
+    suggestedEmailDraft: result.suggestedEmailDraft.trim(),
+    urgencyLevel: result.urgencyLevel
+  };
+}
+
 export async function generateClientFollowUp(lead) {
   const clientData = normalizeLead(lead);
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error('GROQ_API_KEY no está configurada en el servidor.');
+
   const prompt = [
-    'Analiza este cliente de un CRM de distribuidores Evobike y responde únicamente con el JSON solicitado.',
+    'Eres un asesor comercial senior de Evobike México. Analiza el cliente del CRM y responde únicamente con un objeto JSON válido, sin markdown ni texto adicional.',
+    'El JSON debe contener exactamente estas propiedades: summary (string), nextAction (string), suggestedEmailDraft (string), urgencyLevel (BAJA, MEDIA o ALTA).',
     'Datos del cliente:',
     JSON.stringify(clientData, null, 2),
     '',
     'Criterios:',
-    '- Escribe en español mexicano, directo y profesional.',
-    '- summary: máximo 70 palabras.',
+    '- Escribe en español mexicano, natural, directo y profesional.',
+    '- summary: resumen ejecutivo de máximo 70 palabras.',
     '- nextAction: una acción concreta y ejecutable hoy.',
-    '- suggestedEmailDraft: correo breve, personalizado, con asunto incluido.',
-    '- urgencyLevel: BAJA, MEDIA o ALTA. Usa ALTA cuando requiera seguimiento inmediato.'
+    '- suggestedEmailDraft: mensaje breve y personalizado para WhatsApp, no correo; sin inventar datos ni promesas.',
+    '- urgencyLevel: BAJA, MEDIA o ALTA según etapa, nota y días inactivo.'
   ].join('\n');
 
-  const interaction = await getClient().interactions.create({
-    model: MODEL,
-    input: prompt,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: responseSchema
-    }
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        { role: 'system', content: 'Devuelve solo JSON válido. No agregues bloques markdown.' },
+        { role: 'user', content: prompt }
+      ],
+      response_format: { type: 'json_object' },
+      temperature: 0.4,
+      max_tokens: 900
+    }),
+    signal: AbortSignal.timeout(30000)
   });
 
-  if (!interaction.output_text) throw new Error('Gemini no devolvió contenido.');
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    if (response.status === 429) {
+      throw new Error('Se alcanzó el límite gratuito temporal de Groq. Espera un momento e inténtalo de nuevo.');
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Groq rechazó la clave API. Revisa GROQ_API_KEY en las variables del servidor.');
+    }
+    console.error('Groq API error:', response.status, detail.slice(0, 1000));
+    throw new Error('El servicio gratuito de IA no respondió correctamente (HTTP ' + response.status + ').');
+  }
+
+  const payload = await response.json();
+  const content = payload?.choices?.[0]?.message?.content;
+  if (!content) throw new Error('Groq no devolvió contenido.');
   try {
-    return validateResult(parseJsonResponse(interaction.output_text));
+    return validateResult(parseJsonResponse(content));
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error('Gemini devolvió JSON inválido.');
+    if (error instanceof SyntaxError) throw new Error('El modelo devolvió JSON inválido. Inténtalo de nuevo.');
     throw error;
   }
 }
