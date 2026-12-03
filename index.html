@@ -290,7 +290,6 @@ zh:{title:"CRM 经销商",loading:"加载线索中...",logout:"退出",changepwd
 };
 var vendor="",role="",lang="es",allLeads=[],currentTab="todos",notesLead=null,assignLead=null,pendingCloseSelect=null,chartObj={},autoRefreshInterval=null,pizarronOpen=false,pizarronTab="vendedor";
 function tx(k){return(LANG[lang]||LANG.es)[k]||k}
-local passwords
 function txt(v,f){return v===null||v===undefined||v===""?(f||""):String(v)}
 function esc(v){return txt(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function normAssign(v){var s=txt(v).trim().toUpperCase();return s||"SIN ASIGNAR"}
