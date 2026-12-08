@@ -27,7 +27,7 @@ const WHATSAPP_LEADS_HEADERS = [
   "Fecha de registro", "Ticket ID", "Nombre", "Teléfono",
   "Correo electrónico", "Ciudad", "País", "Procedencia",
   "Mensaje inicial", "ESTATUS", "ASIGNADO A",
-  "ESTATUS WHATSAPP", "Registrado por"
+  "ESTATUS WHATSAPP", "Registrado por", "CERRADO CON VENTA"
 ];
 const WHATSAPP_SELLERS = ["DYLAN", "YOANA", "CINDY", "ERET", "NADIA"];
 const WHATSAPP_STATUSES = ["Nuevo", "Contactado", "En seguimiento", "Cerrado", "Descartado"];
@@ -134,6 +134,44 @@ function saveWhatsappLead_(ss, p) {
       return Object.prototype.hasOwnProperty.call(values, header) ? values[header] : "";
     }));
     return {status: "ok", ticket_id: ticket, asignado: seller};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/** Actualiza estatus y resultado de cierre de un lead WhatsApp. */
+function updateWhatsappLead_(ss, p) {
+  p = p || {};
+  const ticket = String(p.ticket_id || "").trim();
+  const status = String(p.estatus || "").trim();
+  const result = String(p.cerrado_venta || "").trim().toUpperCase();
+  if (!ticket) throw new Error("Falta el Ticket ID.");
+  if (WHATSAPP_STATUSES.indexOf(status) === -1) throw new Error("Estatus no válido.");
+  if (status === "Cerrado" && ["SI", "NO"].indexOf(result) === -1) throw new Error("Selecciona Con venta o Sin venta.");
+
+  const sh = ss.getSheetByName(WHATSAPP_LEADS_SHEET);
+  if (!sh || sh.getLastRow() < 2) throw new Error("No se encontró la hoja de Leads Whatsapp.");
+  const lastCol = sh.getLastColumn();
+  const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
+  const ticketCol = headers.indexOf("Ticket ID") + 1;
+  const statusCol = headers.indexOf("ESTATUS") + 1;
+  let resultCol = headers.indexOf("CERRADO CON VENTA") + 1;
+  if (!ticketCol || !statusCol) throw new Error("Faltan columnas requeridas en la hoja.");
+  if (!resultCol) { resultCol = lastCol + 1; sh.getRange(1, resultCol).setValue("CERRADO CON VENTA"); }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ids = sh.getRange(2, ticketCol, sh.getLastRow() - 1, 1).getDisplayValues().flat();
+    const index = ids.indexOf(ticket);
+    if (index < 0) throw new Error("No se encontró el lead solicitado.");
+    const row = index + 2;
+    sh.getRange(row, statusCol).setValue(status);
+    sh.getRange(row, resultCol).setValue(status === "Cerrado" ? result : "");
+    const color = status !== "Cerrado" ? "#ffffff" : (result === "SI" ? "#d9ead3" : "#f4cccc");
+    sh.getRange(row, 1, 1, Math.max(sh.getLastColumn(), resultCol)).setBackground(color);
+    return {status: "ok", ticket_id: ticket, estatus: status, cerrado_venta: status === "Cerrado" ? result : ""};
   } finally {
     lock.releaseLock();
   }
